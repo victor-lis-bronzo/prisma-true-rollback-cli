@@ -67,11 +67,43 @@ Clone the repo and install dependencies, then use the npm scripts below:
 | Test (watch)          | `npm run test:watch`| Run the test suite in watch mode.                        |
 | Lint                  | `npm run lint`      | Lint the TypeScript sources with ESLint.                 |
 
-The test suite includes unit tests, integration tests (real SQLite, a stubbed Prisma engine child process, and an end-to-end entrypoint run), and **19 correctness properties** validated with property-based testing (`fast-check`). The PostgreSQL and MySQL integration tests are skipped unless a reachable server URL is provided via `TEST_POSTGRES_URL` / `TEST_MYSQL_URL`.
+The test suite includes unit tests, integration tests (real SQLite, a stubbed Prisma engine child process, and an end-to-end entrypoint run), and **19 correctness properties** validated with property-based testing (`fast-check`).
+
+### End-to-end tests against real databases
+
+`test/e2e/` drives the real CLI against real Prisma projects (migrations created by `prisma migrate dev`, reverse SQL from `prisma migrate diff`) on SQLite, PostgreSQL and MySQL. The PostgreSQL and MySQL suites are skipped unless a server URL is provided:
+
+```bash
+docker compose -f test/docker-compose.yml up -d --wait   # or: npm run test:e2e:db
+export TEST_POSTGRES_URL=postgresql://postgres:postgres@localhost:54329/postgres
+export TEST_MYSQL_URL=mysql://root:root@localhost:33069/mysql
+npm test
+docker compose -f test/docker-compose.yml down -v
+```
+
+The URLs are admin URLs: every test creates (and drops) its own main and shadow databases. Set `REQUIRE_DB_E2E=1` to make the suites fail instead of skipping when a URL is missing (CI does this).
+
+### Testing the published package
+
+```bash
+npm run test:pack
+```
+
+Packs the tarball exactly as `npm publish` would, checks its contents, installs it into a clean project (with and without the optional database drivers) and runs the real CLI. Needs network access.
+
+### Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request and push to `main`: lint, type-check, build and tests on Ubuntu/macOS/Windows × Node 18/20/22, the PostgreSQL + MySQL e2e suites on service containers, and the pack smoke test on Node 18/20/22.
 
 ## Supported databases & drivers
 
-PostgreSQL, MySQL, and SQLite. (MySQL lacks transactional DDL, so the CLI guards against non-atomic reversion on that engine.)
+PostgreSQL, MySQL, and SQLite.
+
+| Engine     | `--dry-run` | Rollback |
+| ---------- | ----------- | -------- |
+| PostgreSQL | yes         | yes — atomic, verified end-to-end on a real server |
+| SQLite     | yes         | yes — atomic, verified end-to-end |
+| MySQL      | yes         | **refused** — MySQL has no transactional DDL, so a failure midway could leave the schema half-reverted. The CLI aborts with exit code 2 before changing anything; use `--dry-run` to get the reverse SQL and apply it yourself. |
 
 The database clients are declared as **optional dependencies**, because you only need the one that matches your project's engine:
 
@@ -103,14 +135,16 @@ TypeScript · Node.js · invoked via `npx` · property-based testing with `fast-
 
 This package is configured to be published to npm. The build is produced from TypeScript into `dist/`, and only `dist/` (plus `package.json`, `README.md`, and `LICENSE`) is included in the published tarball. A `prepare` script builds automatically on install/publish, and `prepublishOnly` runs the type-check and test suite as a safety gate.
 
-To publish (requires an npm account and being logged in):
+Releases are published by GitHub Actions (`.github/workflows/release.yml`) when a version tag is pushed. The workflow re-runs the whole CI first, checks that the tag matches `package.json`, and publishes with npm provenance. It needs an `NPM_TOKEN` repository secret (an npm automation token).
 
-| Step                    | Command                        | Notes                                                            |
-| ----------------------- | ------------------------------ | ---------------------------------------------------------------- |
-| Log in to npm           | `npm login`                    | One-time per machine/session; authenticates your npm account.    |
-| Preview the tarball     | `npm pack --dry-run`           | Lists exactly what will be published without uploading anything. |
-| Bump the version        | `npm version patch\|minor\|major` | Updates `package.json` and creates a git tag.                    |
-| Publish                 | `npm publish`                  | Runs `prepublishOnly` (typecheck + tests) and `prepare` (build), then uploads. `publishConfig.access` is `public`. |
+| Step                    | Command                                   | Notes                                                            |
+| ----------------------- | ----------------------------------------- | ---------------------------------------------------------------- |
+| Preview the tarball     | `npm pack --dry-run`                      | Lists exactly what will be published without uploading anything. |
+| Rehearse the release    | Actions → Release → Run workflow (`dry_run` = true) | Runs CI and `npm publish --dry-run`; uploads nothing. |
+| Bump the version        | `npm version patch\|minor\|major`          | Updates `package.json` and creates the `vX.Y.Z` git tag.         |
+| Publish                 | `git push --follow-tags`                  | The tag triggers the release workflow.                           |
+
+Publishing by hand (`npm login` then `npm publish`) also works; `prepublishOnly` runs the type-check and tests either way.
 
 After publishing, anyone can run it without cloning:
 

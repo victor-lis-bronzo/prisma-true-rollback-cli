@@ -108,7 +108,9 @@ export class ReverseSqlGenerator {
           throw new ReverseSqlError(undefined, { rawSql: raw });
         }
         const statements = this.parseStatements(raw);
-        return { raw, statements };
+        return result.command === undefined
+          ? { raw, statements }
+          : { raw, statements, command: result.command };
       }
       case 'nonzero':
         // R3.2: surface the complete engine error output.

@@ -18,9 +18,8 @@
 //   - two positional names   → only-one-name error on stderr, exit 1      (R1.3)
 //   - valid name, no config  → config error on stderr, exit 1, no changes (R7.2)
 //
-// Build requirement: a `beforeAll` runs `npm run build` so `dist/index.js` is
-// up to date before any scenario runs. `npm run build && npm test` also builds
-// first, but the in-test build keeps this file self-contained and robust.
+// Build requirement: the vitest globalSetup (test/setup/build.ts) runs
+// `npm run build` once so `dist/index.js` is up to date before any scenario runs.
 //
 // Requirements: 1.7, 1.2, 1.3, 7.2.
 
@@ -36,7 +35,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 
 const execFileAsync = promisify(execFile);
 
@@ -52,7 +51,6 @@ const PKG_VERSION = (
 
 // Generous, bounded timeouts: building TypeScript can take a while on cold
 // caches, whereas each CLI invocation is a fast, non-destructive path.
-const BUILD_TIMEOUT_MS = 120_000;
 const CLI_TIMEOUT_MS = 20_000;
 
 interface CliResult {
@@ -109,17 +107,7 @@ function listDir(dir: string): string[] {
 describe('npx entrypoint — end-to-end (Task 15.2)', () => {
   const tempDirs: string[] = [];
 
-  beforeAll(async () => {
-    // Ensure dist/index.js reflects the current source before driving it.
-    // `shell: true` is required on Windows, where the npm launcher is
-    // `npm.cmd` and cannot be spawned directly via execFile (spawn npm ENOENT).
-    await execFileAsync('npm', ['run', 'build'], {
-      cwd: REPO_ROOT,
-      timeout: BUILD_TIMEOUT_MS,
-      encoding: 'utf8',
-      shell: true,
-    });
-  }, BUILD_TIMEOUT_MS + 10_000);
+  // dist/ is built once by the vitest globalSetup (test/setup/build.ts).
 
   afterAll(() => {
     while (tempDirs.length > 0) {

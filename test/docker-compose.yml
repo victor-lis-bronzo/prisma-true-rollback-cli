@@ -1,0 +1,33 @@
+# Throwaway database servers for the real-database e2e tests.
+#
+#   docker compose -f test/docker-compose.yml up -d --wait
+#   export TEST_POSTGRES_URL=postgresql://postgres:postgres@localhost:54329/postgres
+#   export TEST_MYSQL_URL=mysql://root:root@localhost:33069/mysql
+#   npm test
+#   docker compose -f test/docker-compose.yml down -v
+#
+# The URLs are ADMIN urls: each e2e test creates (and drops) its own main and
+# shadow databases through them, so tests never touch each other's data.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - '54329:5432'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - '33069:3306'
+    healthcheck:
+      test: ['CMD', 'mysqladmin', 'ping', '-h', '127.0.0.1', '-proot']
+      interval: 3s
+      timeout: 3s
+      retries: 40

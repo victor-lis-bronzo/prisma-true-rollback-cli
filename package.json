@@ -18,6 +18,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e:db": "docker compose -f test/docker-compose.yml up -d --wait",
+    "test:pack": "node scripts/pack-smoke.mjs",
     "lint": "eslint . --ext .ts",
     "prepare": "npm run build",
     "prepublishOnly": "npm run typecheck && npm run test"

@@ -192,6 +192,8 @@ export interface ReverseSql {
   raw: string;
   /** Parsed executable statements, comments/whitespace stripped. */
   statements: string[];
+  /** The Prisma engine command that produced the SQL (for `--verbose`; redacted by the logger, R3.1). */
+  command?: string;
 }
 
 // ---------------------------------------------------------------------------

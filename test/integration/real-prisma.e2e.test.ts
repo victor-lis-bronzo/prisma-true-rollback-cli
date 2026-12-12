@@ -87,13 +87,7 @@ function tables(): string[] {
 
 describe.skipIf(!hasPrisma)('real Prisma project (SQLite)', () => {
   beforeAll(() => {
-    const build = spawnSync('npm', ['run', 'build'], {
-      cwd: REPO_ROOT,
-      encoding: 'utf8',
-      shell: process.platform === 'win32',
-    });
-    if (build.status !== 0) throw new Error(`build failed:\n${build.stdout}${build.stderr}`);
-
+    // dist/ is built once by the vitest globalSetup (test/setup/build.ts).
     proj = mkdtempSync(join(tmpdir(), 'ptr-real-'));
     mkdirSync(join(proj, 'prisma'));
     mkdirSync(join(proj, 'node_modules', '.bin'), { recursive: true });
