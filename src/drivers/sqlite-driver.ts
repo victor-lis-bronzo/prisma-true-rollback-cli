@@ -206,24 +206,66 @@ class SqliteTx implements Tx {
 class SqliteConnection implements Connection {
   constructor(private readonly db: Database.Database) {}
 
+  /**
+   * Run `fn` in a single transaction, following SQLite's documented procedure
+   * for schema changes (https://sqlite.org/lang_altertable.html):
+   *
+   *  1. disable foreign keys BEFORE `BEGIN` (`PRAGMA foreign_keys` is a no-op
+   *     inside a transaction, so Prisma's own `PRAGMA foreign_keys=OFF` in a
+   *     table-redefining script would otherwise do nothing, and `DROP TABLE`
+   *     would cascade into referencing tables: data loss, issue #22);
+   *  2. run the body;
+   *  3. `PRAGMA foreign_key_check` before `COMMIT`: any NEW violation rolls the
+   *     whole transaction back;
+   *  4. restore the previous foreign-key setting.
+   */
   async transaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
     const tx = new SqliteTx(this.db);
-    this.db.exec('BEGIN');
-    try {
-      const result = await fn(tx);
-      this.db.exec('COMMIT');
-      return result;
-    } catch (error) {
-      // Roll back to restore the pre-transaction state (R4.4), then re-throw
-      // the original error so the caller observes it (R4).
-      try {
-        this.db.exec('ROLLBACK');
-      } catch {
-        // If ROLLBACK itself fails (e.g. no transaction is active), surface the
-        // original error rather than masking it.
-      }
-      throw error;
+    const fkWasOn = this.db.pragma('foreign_keys', { simple: true }) === 1;
+    if (fkWasOn) {
+      this.db.pragma('foreign_keys = OFF');
     }
+    try {
+      const before = this.foreignKeyViolations();
+      this.db.exec('BEGIN');
+      try {
+        const result = await fn(tx);
+        const created = this.foreignKeyViolations().filter((v) => !before.includes(v));
+        if (created.length > 0) {
+          throw new StatementError(
+            'PRAGMA foreign_key_check',
+            `The operation would leave ${created.length} foreign key violation(s) (e.g. ${created[0]}); the transaction was rolled back.`
+          );
+        }
+        this.db.exec('COMMIT');
+        return result;
+      } catch (error) {
+        // Roll back to restore the pre-transaction state (R4.4), then re-throw
+        // the original error so the caller observes it (R4).
+        try {
+          this.db.exec('ROLLBACK');
+        } catch {
+          // If ROLLBACK itself fails (e.g. no transaction is active), surface the
+          // original error rather than masking it.
+        }
+        throw error;
+      }
+    } finally {
+      if (fkWasOn) {
+        this.db.pragma('foreign_keys = ON');
+      }
+    }
+  }
+
+  /** Current foreign key violations as stable `table:rowid->parent#fk` strings. */
+  private foreignKeyViolations(): string[] {
+    const rows = this.db.pragma('foreign_key_check') as Array<{
+      table: string;
+      rowid: number | null;
+      parent: string;
+      fkid: number;
+    }>;
+    return rows.map((r) => `${r.table}:${String(r.rowid)}->${r.parent}#${r.fkid}`);
   }
 
   close(): Promise<void> {
