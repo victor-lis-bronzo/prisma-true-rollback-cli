@@ -9,7 +9,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
-  rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -18,6 +17,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import Database from 'better-sqlite3';
+
+import { removeDir } from '../e2e/helpers/prisma-project.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -87,13 +88,7 @@ function tables(): string[] {
 
 describe.skipIf(!hasPrisma)('real Prisma project (SQLite)', () => {
   beforeAll(() => {
-    const build = spawnSync('npm', ['run', 'build'], {
-      cwd: REPO_ROOT,
-      encoding: 'utf8',
-      shell: process.platform === 'win32',
-    });
-    if (build.status !== 0) throw new Error(`build failed:\n${build.stdout}${build.stderr}`);
-
+    // dist/ is built once by the vitest globalSetup (test/setup/build.ts).
     proj = mkdtempSync(join(tmpdir(), 'ptr-real-'));
     mkdirSync(join(proj, 'prisma'));
     mkdirSync(join(proj, 'node_modules', '.bin'), { recursive: true });
@@ -113,7 +108,7 @@ describe.skipIf(!hasPrisma)('real Prisma project (SQLite)', () => {
   }, 180_000);
 
   afterAll(() => {
-    if (proj) rmSync(proj, { recursive: true, force: true });
+    if (proj) removeDir(proj);
   });
 
   const latest = (): string =>

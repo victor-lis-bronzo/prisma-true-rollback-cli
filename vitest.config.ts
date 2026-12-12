@@ -5,6 +5,8 @@ export default defineConfig({
     // Look for tests co-located in src as well as the dedicated test/ tree.
     include: ['test/**/*.{test,spec}.ts', 'src/**/*.{test,spec}.ts'],
     environment: 'node',
+    // Build dist/ once before any file runs (e2e suites execute dist/cli.js).
+    globalSetup: ['test/setup/build.ts'],
     globals: false,
     // Property-based and integration tests do real filesystem / child-process
     // work and run 100+ iterations. On slower platforms (notably Windows, where

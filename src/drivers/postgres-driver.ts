@@ -184,6 +184,24 @@ class PostgresConnection implements Connection {
 }
 
 /**
+ * The Prisma-specific `?schema=` parameter of a PostgreSQL URL (issue #20).
+ * `pg` ignores it, so the driver applies it as the `search_path` itself.
+ */
+export function schemaFromUrl(url: string): string | undefined {
+  try {
+    const schema = new URL(url).searchParams.get('schema');
+    return schema === null || schema === '' ? undefined : schema;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Quote an identifier for use in SQL (`"` doubled). */
+export function quoteIdent(name: string): string {
+  return `"${name.replace(/"/g, '""')}"`;
+}
+
+/**
  * PostgreSQL {@link DbDriver}. Stateless with respect to connections:
  * {@link connect} produces a fresh {@link Connection} each call.
  */
@@ -220,6 +238,13 @@ export class PostgresDriver implements DbDriver {
 
     try {
       await Promise.race([client.connect(), timeout]);
+      const schema = schemaFromUrl(url);
+      if (schema !== undefined) {
+        await client.query(`SET search_path TO ${quoteIdent(schema)}`);
+      }
+    } catch (err) {
+      void client.end().catch(() => undefined);
+      throw err;
     } finally {
       if (timer !== undefined) {
         clearTimeout(timer);

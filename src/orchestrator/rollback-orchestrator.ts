@@ -58,6 +58,7 @@ import type {
   ReverseSql,
   TargetMigration,
 } from '../models/types.js';
+import { splitStatements } from '../sql/split-statements.js';
 import { TargetValidationError, TargetValidator } from './target-validator.js';
 
 // ---------------------------------------------------------------------------
@@ -320,6 +321,7 @@ export class RollbackOrchestrator {
       return EXIT_EXECUTION_FAILURE;
     }
 
+    this.logVerboseEngineCommand(reverse);
     this.logger.verbose(
       `Generated ${reverse.statements.length} reverse statement(s).`
     );
@@ -413,6 +415,7 @@ export class RollbackOrchestrator {
       this.logger.stepFailed(STEP_LABELS.generate, err);
       return EXIT_EXECUTION_FAILURE;
     }
+    this.logVerboseEngineCommand(reverse);
     this.logger.info('--- Reverse SQL (dry run; no changes will be made) ---');
     this.logger.info(reverse.raw);
     this.logger.info('--- End of reverse SQL. Dry run complete. ---');
@@ -468,23 +471,11 @@ export class RollbackOrchestrator {
   }
 
   /**
-   * Split a SQL script into executable statements, stripping `--` line comments
-   * and `/* *&#47;` block comments and discarding blank fragments. A small,
-   * self-contained splitter (the generator's parser is private to that module).
+   * Split a SQL script into executable statements (quote-, comment- and
+   * dollar-quote-aware; see {@link splitStatements}).
    */
   private splitStatements(sql: string): string[] {
-    const withoutBlock = sql.replace(/\/\*[\s\S]*?\*\//g, '');
-    const withoutLine = withoutBlock
-      .split('\n')
-      .map((line) => {
-        const idx = line.indexOf('--');
-        return idx >= 0 ? line.slice(0, idx) : line;
-      })
-      .join('\n');
-    return withoutLine
-      .split(';')
-      .map((fragment) => fragment.trim())
-      .filter((fragment) => fragment.length > 0);
+    return splitStatements(sql);
   }
 
   /**
@@ -545,6 +536,13 @@ export class RollbackOrchestrator {
       );
     }
     return EXIT_VALIDATION;
+  }
+
+  /** Show the invoked Prisma engine command in verbose mode (R3.1); the logger redacts credentials. */
+  private logVerboseEngineCommand(reverse: ReverseSql): void {
+    if (reverse.command !== undefined) {
+      this.logger.verbose(`Prisma engine command: ${reverse.command}`);
+    }
   }
 
   /** Extract a concise, human-readable detail string from an unknown error. */

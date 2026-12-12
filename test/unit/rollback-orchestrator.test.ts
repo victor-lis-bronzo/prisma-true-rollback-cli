@@ -333,6 +333,7 @@ interface HarnessOptions {
   throwOnApply?: boolean;
   confirmResult?: boolean;
   supportsTransactionalDDL?: boolean;
+  reverse?: ReverseSql;
 }
 
 function makeHarness(options: HarnessOptions = {}): Harness {
@@ -349,7 +350,7 @@ function makeHarness(options: HarnessOptions = {}): Harness {
       },
     },
   );
-  const generator = new FakeReverseSqlGenerator(log);
+  const generator = new FakeReverseSqlGenerator(log, options.reverse);
   const executor = new FakeExecutor(log, options.throwOnApply ?? false);
   const snapshotManager = new FakeSnapshotManager(log, {
     captureThrows: options.captureThrows,
@@ -510,6 +511,28 @@ describe('RollbackOrchestrator — interactive confirmation gate (R2.4/2.5/2.6)'
     expect(h.executor.applyReversalCount).toBe(1);
     expect(h.snapshotManager.deleteCount).toBe(1);
     expect(exit).toBe(EXIT_SUCCESS);
+  });
+});
+
+describe('RollbackOrchestrator — verbose engine command (R3.1)', () => {
+  const command = 'prisma migrate diff --from-url postgresql://u:p@h/db --script';
+
+  it('logs the invoked Prisma engine command for a rollback', async () => {
+    const h = makeHarness({ reverse: { ...buildReverseSql(), command } });
+    await h.run(buildArgs({ yes: true }));
+    expect(h.logger.lines).toContainEqual({ level: 'verbose', message: `Prisma engine command: ${command}` });
+  });
+
+  it('logs the invoked Prisma engine command for a dry run', async () => {
+    const h = makeHarness({ reverse: { ...buildReverseSql(), command } });
+    await h.run(buildArgs({ dryRun: true }));
+    expect(h.logger.lines).toContainEqual({ level: 'verbose', message: `Prisma engine command: ${command}` });
+  });
+
+  it('logs nothing extra when the generator reports no command', async () => {
+    const h = makeHarness();
+    await h.run(buildArgs({ yes: true }));
+    expect(h.logger.lines.some((l) => l.message.startsWith('Prisma engine command'))).toBe(false);
   });
 });
 

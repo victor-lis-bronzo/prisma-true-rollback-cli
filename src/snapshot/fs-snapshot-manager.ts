@@ -204,18 +204,29 @@ export class FsSnapshotManager {
   async restore(folderPath: string, snapshot: FolderSnapshot): Promise<void> {
     try {
       // Clear any existing content so the result matches the snapshot exactly.
-      await fsp.rm(folderPath, {
-        recursive: true,
-        force: true,
-        maxRetries: 5,
-        retryDelay: 50,
-      });
+      // If the removal fails (the same lock/permission problem that made the
+      // delete fail), fall back to an in-place restore (issue: partially
+      // deleted folder): keep files that already match, rewrite the rest.
+      let removed = true;
+      try {
+        await fsp.rm(folderPath, {
+          recursive: true,
+          force: true,
+          maxRetries: 5,
+          retryDelay: 50,
+        });
+      } catch {
+        removed = false;
+      }
       await fsp.mkdir(folderPath, { recursive: true });
 
       for (const file of snapshot.files) {
         const absolute = path.join(folderPath, file.relativePath);
         await fsp.mkdir(path.dirname(absolute), { recursive: true });
         const bytes = Buffer.from(file.contentBase64, 'base64');
+        if (!removed && (await this.sameBytes(absolute, bytes))) {
+          continue; // already intact: do not touch (it may be the locked one)
+        }
         await fsp.writeFile(absolute, bytes);
         // Re-apply the captured mode after writing so it is not masked by umask.
         await fsp.chmod(absolute, file.mode);
@@ -225,6 +236,15 @@ export class FsSnapshotManager {
         `Failed to restore folder from snapshot: ${folderPath}`,
         { cause: err, folderPath }
       );
+    }
+  }
+
+  /** True when `file` exists and holds exactly `bytes`. */
+  private async sameBytes(file: string, bytes: Buffer): Promise<boolean> {
+    try {
+      return (await fsp.readFile(file)).equals(bytes);
+    } catch {
+      return false;
     }
   }
 

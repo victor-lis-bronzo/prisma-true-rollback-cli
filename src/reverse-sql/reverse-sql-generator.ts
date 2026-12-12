@@ -32,6 +32,7 @@ import { join } from 'node:path';
 
 import { PrismaEngineRunner } from '../engine/prisma-engine-runner.js';
 import { ReverseSqlError } from '../models/errors.js';
+import { splitStatements } from '../sql/split-statements.js';
 import type {
   ResolvedConfig,
   ReverseSql,
@@ -108,7 +109,9 @@ export class ReverseSqlGenerator {
           throw new ReverseSqlError(undefined, { rawSql: raw });
         }
         const statements = this.parseStatements(raw);
-        return { raw, statements };
+        return result.command === undefined
+          ? { raw, statements }
+          : { raw, statements, command: result.command };
       }
       case 'nonzero':
         // R3.2: surface the complete engine error output.
@@ -183,11 +186,7 @@ export class ReverseSqlGenerator {
    * comment/whitespace-stripped list rather than raw script fragments.
    */
   private parseStatements(sql: string): string[] {
-    const withoutComments = this.stripComments(sql);
-    return withoutComments
-      .split(';')
-      .map((fragment) => fragment.trim())
-      .filter((fragment) => fragment.length > 0);
+    return splitStatements(sql);
   }
 
   /**
