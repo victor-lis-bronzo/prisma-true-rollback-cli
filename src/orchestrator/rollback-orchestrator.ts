@@ -58,6 +58,7 @@ import type {
   ReverseSql,
   TargetMigration,
 } from '../models/types.js';
+import { splitStatements } from '../sql/split-statements.js';
 import { TargetValidationError, TargetValidator } from './target-validator.js';
 
 // ---------------------------------------------------------------------------
@@ -470,23 +471,11 @@ export class RollbackOrchestrator {
   }
 
   /**
-   * Split a SQL script into executable statements, stripping `--` line comments
-   * and `/* *&#47;` block comments and discarding blank fragments. A small,
-   * self-contained splitter (the generator's parser is private to that module).
+   * Split a SQL script into executable statements (quote-, comment- and
+   * dollar-quote-aware; see {@link splitStatements}).
    */
   private splitStatements(sql: string): string[] {
-    const withoutBlock = sql.replace(/\/\*[\s\S]*?\*\//g, '');
-    const withoutLine = withoutBlock
-      .split('\n')
-      .map((line) => {
-        const idx = line.indexOf('--');
-        return idx >= 0 ? line.slice(0, idx) : line;
-      })
-      .join('\n');
-    return withoutLine
-      .split(';')
-      .map((fragment) => fragment.trim())
-      .filter((fragment) => fragment.length > 0);
+    return splitStatements(sql);
   }
 
   /**

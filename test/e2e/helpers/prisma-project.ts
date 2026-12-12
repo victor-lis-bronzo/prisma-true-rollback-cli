@@ -84,6 +84,8 @@ export interface Project {
   prisma(args: string[]): void;
   /** `prisma migrate dev --name <name>`; returns the created folder name. */
   migrate(name: string): string;
+  /** Like `migrate`, but appends `extraSql` to the generated migration.sql before applying it. */
+  migrateWithSql(name: string, extraSql: string): string;
   /** Run the CLI through the node_modules/.bin symlink (stdin closed or `input`). */
   cli(args: string[], opts?: { input?: string; env?: NodeJS.ProcessEnv; timeout?: number }): SpawnSyncReturns<string>;
   /** Migration folder names on disk, oldest first. */
@@ -163,6 +165,18 @@ export function createProject(opts: ProjectOptions): Project {
       if (created.length !== 1) {
         throw new Error(`expected exactly one new migration, got: ${created.join(', ')}`);
       }
+      return created[0] as string;
+    },
+    migrateWithSql(name, extraSql) {
+      const before = new Set(folders());
+      prisma(['migrate', 'dev', '--create-only', '--name', name, '--skip-generate', '--skip-seed']);
+      const created = folders().filter((f) => !before.has(f));
+      if (created.length !== 1) {
+        throw new Error(`expected exactly one new migration, got: ${created.join(', ')}`);
+      }
+      const file = join(migrationsDir, created[0] as string, 'migration.sql');
+      writeFileSync(file, `${readFileSync(file, 'utf8')}\n${extraSql}\n`);
+      prisma(['migrate', 'dev', '--skip-generate', '--skip-seed']);
       return created[0] as string;
     },
     cli(args, o = {}) {
