@@ -189,10 +189,23 @@ export function createProject(opts: ProjectOptions): Project {
       return readFileSync(join(migrationsDir, folder, 'migration.sql'), 'utf8');
     },
     cleanup() {
-      rmSync(dir, { recursive: true, force: true });
+      removeDir(dir);
     },
   };
   return project;
+}
+
+/**
+ * Remove a temp directory. On Windows a just-exited Prisma child can still hold
+ * the directory for a moment (EBUSY/EPERM), so retry with a backoff and never
+ * fail a test only because a temp directory could not be removed.
+ */
+export function removeDir(path: string): void {
+  try {
+    rmSync(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
+  } catch (err) {
+    if (process.platform !== 'win32') throw err;
+  }
 }
 
 /** stdout + stderr of a CLI run, for assertion messages. */
