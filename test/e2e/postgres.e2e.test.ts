@@ -147,13 +147,12 @@ describe.skipIf(!ADMIN_URL || !hasPrisma)('PostgreSQL: real rollback (issue #9)'
   }, 180_000);
 
   it.skipIf(!canChmod)(
-    'recovery after a post-commit folder failure restores the database and tracking row and reports the folder honestly',
+    'recovery after a post-commit folder failure fully restores database, tracking row and folder',
     async () => {
       const s = await setup({ secondModels: MODELS.user + MODELS.post, secondName: 'add_post' });
       // A read-only sub-directory inside the migration folder: the reversal
-      // commits, then deleting the folder fails part-way. The snapshot manager
-      // also removes the folder before restoring it, so the folder itself
-      // cannot be restored here: the CLI must say so instead of claiming success.
+      // commits, then deleting the folder fails part-way and the folder cannot
+      // simply be removed again, so recovery must restore it in place.
       const locked = join(s.proj.migrationsDir, s.second, 'locked');
       mkdirSync(locked);
       writeFileSync(join(locked, 'keep.txt'), 'x');
@@ -162,14 +161,12 @@ describe.skipIf(!ADMIN_URL || !hasPrisma)('PostgreSQL: real rollback (issue #9)'
 
       const r = s.proj.cli([s.second, '--yes']);
       expect(r.status, output(r)).toBe(1);
-      expect(output(r)).toMatch(/could NOT fully restore/);
-      expect(output(r)).toContain('migrationFolder');
-      expect(output(r)).toContain('Manual steps');
-      // only the folder is reported as unrestored: DB and tracking row came back
-      expect(output(r)).not.toMatch(/- (database|trackingRecord)/);
+      expect(output(r)).toMatch(/prior state was fully restored/i);
 
       expect(await s.db.tables()).toEqual(['Post', 'User']);
       expect(await s.db.appliedMigrations()).toEqual([s.first, s.second]);
+      expect(existsSync(join(s.proj.migrationsDir, s.second, 'migration.sql'))).toBe(true);
+      expect(existsSync(join(locked, 'keep.txt'))).toBe(true);
     },
     180_000,
   );

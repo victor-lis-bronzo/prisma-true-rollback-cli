@@ -110,4 +110,58 @@ describe.skipIf(!ADMIN_URL || !hasPrisma)('PostgreSQL: edge cases', () => {
     const applied = await db.query(`SELECT migration_name FROM app._prisma_migrations`);
     expect(applied).toEqual([{ migration_name: first }]);
   }, 240_000);
+
+  it('handles a URL-encoded password with special characters and never prints it', async () => {
+    db = await createTestDatabases('postgresql', ADMIN_URL as string);
+    const rawPassword = 'p@ss:w/rd#1&x';
+    const encoded = encodeURIComponent(rawPassword);
+    await db.exec(`CREATE ROLE ptr_special LOGIN SUPERUSER PASSWORD '${rawPassword}'`);
+    try {
+      const withUser = (url: string): string => {
+        const u = new URL(url);
+        u.username = 'ptr_special';
+        u.password = encoded;
+        return u.toString();
+      };
+      proj = createProject({
+        provider: 'postgresql',
+        databaseUrl: withUser(db.url),
+        shadowDatabaseUrl: withUser(db.shadowUrl),
+      });
+      proj.setModels(MODELS.user);
+      const first = proj.migrate('init');
+      proj.setModels(MODELS.user + MODELS.post);
+      const second = proj.migrate('add_post');
+
+      const dry = proj.cli([second, '--dry-run', '--verbose']);
+      expect(dry.status, output(dry)).toBe(0);
+      for (const secret of [rawPassword, encoded, 'p%40ss']) {
+        expect(output(dry)).not.toContain(secret);
+      }
+
+      const r = proj.cli([second, '--yes', '--verbose']);
+      expect(r.status, output(r)).toBe(0);
+      for (const secret of [rawPassword, encoded, 'p%40ss']) {
+        expect(output(r)).not.toContain(secret);
+      }
+      expect(await db.appliedMigrations()).toEqual([first]);
+    } finally {
+      proj?.cleanup();
+      proj = undefined;
+      await db.drop();
+      await dropRole(ADMIN_URL as string);
+      db = undefined;
+    }
+  }, 240_000);
 });
+
+async function dropRole(adminUrl: string): Promise<void> {
+  const { default: pg } = await import('pg');
+  const c = new pg.Client({ connectionString: adminUrl });
+  await c.connect();
+  try {
+    await c.query('DROP ROLE IF EXISTS ptr_special');
+  } finally {
+    await c.end();
+  }
+}
