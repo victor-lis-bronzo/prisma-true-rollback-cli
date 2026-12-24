@@ -52,6 +52,27 @@ describe('Property 4: credentials never appear in Logger output', () => {
     { name: 'inline-fragment', scheme: 'inline' },
   ];
 
+  // Routes one message through EVERY ConsoleLogger method and returns every
+  // line written, captured via injected sinks.
+  const logEverywhere = (message: string): string[] => {
+    const lines: string[] = [];
+    const sink: Sink = (line) => lines.push(line);
+    const logger = new ConsoleLogger({ verbose: true, out: sink, err: sink });
+    logger.step(1, 3, message);
+    logger.stepDone(message);
+    logger.stepFailed(message, new Error(message));
+    logger.info(message);
+    logger.warn(message);
+    logger.verbose(message);
+    logger.error(message);
+    return lines;
+  };
+
+  // The logger's own words ("Step", "failed", "completed successfully", ...),
+  // obtained by logging an empty message. A short credential such as `ail` can
+  // be part of them without having leaked.
+  const fixedText = logEverywhere('').join('\n');
+
   it('redacts every credential value across all Logger methods (>=100 runs)', () => {
     fc.assert(
       fc.property(
@@ -96,23 +117,7 @@ describe('Property 4: credentials never appear in Logger output', () => {
 
           const message = `${pre} ${fragment} ${post}`;
 
-          // Capture every line written by every method via injected sinks.
-          const lines: string[] = [];
-          const sink: Sink = (line) => lines.push(line);
-          const logger = new ConsoleLogger({
-            verbose: true,
-            out: sink,
-            err: sink,
-          });
-
-          // Route the same credential-bearing message through EVERY method.
-          logger.step(1, 3, message);
-          logger.stepDone(message);
-          logger.stepFailed(message, new Error(message));
-          logger.info(message);
-          logger.warn(message);
-          logger.verbose(message);
-          logger.error(message);
+          const lines = logEverywhere(message);
 
           // Every method must have produced output (verbose is enabled).
           expect(lines.length).toBeGreaterThanOrEqual(7);
@@ -121,7 +126,8 @@ describe('Property 4: credentials never appear in Logger output', () => {
 
           // (1) No raw credential value may survive in ANY captured line.
           //     Guard against degenerate values that coincidentally appear in
-          //     benign carrier text or the placeholder itself.
+          //     benign carrier text, the logger's fixed text or the
+          //     placeholder itself.
           const placeholderContains = (v: string): boolean =>
             REDACTION_PLACEHOLDER.includes(v);
           for (const raw of rawValues) {
@@ -131,6 +137,7 @@ describe('Property 4: credentials never appear in Logger output', () => {
             // those are not the credential occurrence we are redacting.
             const inCarrier = `${pre} ${post}`.includes(raw);
             if (inCarrier) continue;
+            if (fixedText.includes(raw)) continue;
             expect(output).not.toContain(raw);
           }
 
@@ -140,7 +147,13 @@ describe('Property 4: credentials never appear in Logger output', () => {
           return true;
         },
       ),
-      { numRuns: 200 },
+      {
+        numRuns: 200,
+        examples: [
+          // Issue #24: `ail` is part of "failed", printed by stepFailed.
+          ['dbuser', 'ail', 'db.internal', '5432', 'appdb', '', '', embeddings[0]!],
+        ],
+      },
     );
   });
 });
