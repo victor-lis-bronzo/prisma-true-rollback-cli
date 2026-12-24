@@ -95,7 +95,8 @@ describe('Property 2: Snapshot round-trip is a byte-for-byte identity', () => {
       // De-duplicate by relative path: the same path written twice would be a
       // single file on disk, which is not a meaningful multi-file scenario.
       // Also drop entries whose path prefix collides with an existing file
-      // (a file cannot also be a directory).
+      // (a file cannot also be a directory), or that differs from an earlier
+      // path only in case: macOS and Windows treat "U" and "u" as one.
       .map((entries) => {
         const chosen: Array<{
           relativePath: string;
@@ -105,6 +106,7 @@ describe('Property 2: Snapshot round-trip is a byte-for-byte identity', () => {
         const usedPaths = new Set<string>();
         const filePaths = new Set<string>();
         const dirPaths = new Set<string>();
+        const spelling = new Map<string, string>();
 
         for (const entry of entries) {
           const rel = entry.relativePath;
@@ -127,12 +129,17 @@ describe('Property 2: Snapshot round-trip is a byte-for-byte identity', () => {
           }
           // This file's own path must not already be an existing directory.
           if (dirPaths.has(rel)) conflict = true;
+          const paths = [...ancestorDirs, rel];
+          if (paths.some((p) => (spelling.get(p.toLowerCase()) ?? p) !== p)) {
+            conflict = true;
+          }
           if (conflict) continue;
 
           chosen.push(entry);
           usedPaths.add(rel);
           filePaths.add(rel);
           for (const d of ancestorDirs) dirPaths.add(d);
+          for (const p of paths) spelling.set(p.toLowerCase(), p);
         }
         return chosen;
       });

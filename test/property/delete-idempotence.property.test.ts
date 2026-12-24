@@ -77,17 +77,18 @@ describe('Property 3: delete semantics and idempotence', () => {
 
   // Materialize a list of tree nodes under `dir` on the real filesystem.
   // Name collisions within a directory are resolved by suffixing so every
-  // generated node is written (an arbitrary but valid folder shape).
+  // generated node is written (an arbitrary but valid folder shape). Names are
+  // compared in lower case because macOS and Windows treat "U" and "u" as one.
   async function writeTree(dir: string, nodes: TreeNode[]): Promise<void> {
     const used = new Set<string>();
     for (const node of nodes) {
       let name = node.name;
       let i = 0;
-      while (used.has(name)) {
+      while (used.has(name.toLowerCase())) {
         i += 1;
         name = `${node.name}_${i}`;
       }
-      used.add(name);
+      used.add(name.toLowerCase());
       const target = path.join(dir, name);
       if (node.type === 'file') {
         await fsp.writeFile(target, Buffer.from(node.content));
@@ -137,7 +138,19 @@ describe('Property 3: delete semantics and idempotence', () => {
           return true;
         },
       ),
-      { numRuns: 100 },
+      {
+        numRuns: 100,
+        // Names that differ only in case, which once failed on macOS.
+        examples: [
+          [
+            [
+              { type: 'file', name: 'U', content: new Uint8Array() },
+              { type: 'dir', name: 'u', children: [] },
+            ],
+            '-',
+          ],
+        ],
+      },
     );
     // FS-heavy on slower platforms (notably Windows), so allow generous time.
   }, 60_000);
