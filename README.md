@@ -6,6 +6,11 @@ Prisma follows a strict "roll-forward" philosophy and offers no practical native
 
 > ⚠️ **This is a destructive, development-only tool.** It permanently deletes schema changes, the `_prisma_migrations` record, and the migration folder. It refuses to run against production and includes safeguards, atomic execution, and compensating recovery so a partial failure never leaves your project half-reverted.
 
+## Requirements
+
+- **Prisma 6 or earlier.** Prisma 7 removed `prisma migrate diff --from-url`, which this tool relies on; on a newer Prisma the CLI stops with a message and changes nothing.
+- Node.js 18 or later. For SQLite, use Node.js 24 or earlier (see [Using it with SQLite](#using-it-with-sqlite)).
+
 ## How it works
 
 The CLI orchestrates a fixed, ordered sequence:
@@ -23,6 +28,29 @@ The tool is invoked via `npx` from the root of your Prisma project (where your `
 
 ```bash
 npx prisma-true-rollback-cli <migration-name> [flags]
+```
+
+SQLite users should install it in the project instead, as described below.
+
+### Using it with SQLite
+
+The SQLite client (`better-sqlite3`) is a native module that needs its install script to run, which a one-off `npx` run does not do on npm 12. Install the CLI in your project:
+
+```bash
+npm install -D prisma-true-rollback-cli
+```
+
+On npm 12, also allow the script and build the module:
+
+```bash
+npm install-scripts approve better-sqlite3
+npm rebuild better-sqlite3
+```
+
+Then run the installed command:
+
+```bash
+npx prisma-true-rollback <migration-name> [flags]
 ```
 
 `<migration-name>` is the timestamped folder name of the migration under `prisma/migrations/` — and it must be the **most recently applied** migration.
