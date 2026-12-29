@@ -6,6 +6,11 @@ Prisma follows a strict "roll-forward" philosophy and offers no practical native
 
 > ⚠️ **This is a destructive, development-only tool.** It permanently deletes schema changes, the `_prisma_migrations` record, and the migration folder. It refuses to run against production and includes safeguards, atomic execution, and compensating recovery so a partial failure never leaves your project half-reverted.
 
+## Requirements
+
+- **Prisma 6 or earlier.** Prisma 7 removed `prisma migrate diff --from-url`, which this tool relies on; on a newer Prisma the CLI stops with a message and changes nothing.
+- Node.js 18 or later. For SQLite, Node.js 22 is recommended: on 24 the client is compiled during install, which needs a C/C++ build toolchain (see [Using it with SQLite](#using-it-with-sqlite)).
+
 ## How it works
 
 The CLI orchestrates a fixed, ordered sequence:
@@ -19,13 +24,36 @@ If any step fails after the point of no return, **compensating recovery** restor
 
 ## Installation & usage
 
-The tool is invoked via `npx` from the root of your Prisma project (where your `prisma/schema.prisma` and `DATABASE_URL` live):
+The tool is invoked via `npx` from the root of your Prisma project (where your `prisma/schema.prisma` and `DATABASE_URL` live). The package is `prisma-true-rollback-cli`; the command it installs is `prisma-true-rollback`:
+
+```bash
+npx prisma-true-rollback-cli <migration-name> [flags]
+```
+
+`<migration-name>` is the timestamped folder name of the migration under `prisma/migrations/` — and it must be the **most recently applied** migration.
+
+SQLite users should install it in the project instead, as described below.
+
+### Using it with SQLite
+
+The SQLite client (`better-sqlite3`) is a native module that needs its install script to run, which a one-off `npx` run does not do on npm 12. Install the CLI in your project:
+
+```bash
+npm install -D prisma-true-rollback-cli
+```
+
+On npm 12, also allow the script and build the module:
+
+```bash
+npm install-scripts approve better-sqlite3
+npm rebuild better-sqlite3
+```
+
+Then run the installed command:
 
 ```bash
 npx prisma-true-rollback <migration-name> [flags]
 ```
-
-`<migration-name>` is the timestamped folder name of the migration under `prisma/migrations/` — and it must be the **most recently applied** migration.
 
 ### CLI commands & flags
 
@@ -42,11 +70,11 @@ npx prisma-true-rollback <migration-name> [flags]
 
 | Goal                                                   | Command                                                          |
 | ------------------------------------------------------ | --------------------------------------------------------------- |
-| Preview the reverse SQL without changing anything      | `npx prisma-true-rollback 20240101120000_add_users --dry-run`   |
-| Roll back the latest migration (with confirmation)     | `npx prisma-true-rollback 20240101120000_add_users`             |
-| Roll back without the interactive prompt               | `npx prisma-true-rollback 20240101120000_add_users --yes`       |
-| Roll back in an ambiguous environment, with verbose logs| `npx prisma-true-rollback 20240101120000_add_users --override --verbose` |
-| Check the installed version                            | `npx prisma-true-rollback --version`                            |
+| Preview the reverse SQL without changing anything      | `npx prisma-true-rollback-cli 20240101120000_add_users --dry-run`   |
+| Roll back the latest migration (with confirmation)     | `npx prisma-true-rollback-cli 20240101120000_add_users`             |
+| Roll back without the interactive prompt               | `npx prisma-true-rollback-cli 20240101120000_add_users --yes`       |
+| Roll back in an ambiguous environment, with verbose logs| `npx prisma-true-rollback-cli 20240101120000_add_users --override --verbose` |
+| Check the installed version                            | `npx prisma-true-rollback-cli --version`                            |
 
 ### Safeguards & exit codes
 
@@ -93,7 +121,7 @@ Packs the tarball exactly as `npm publish` would, checks its contents, installs 
 
 ### Continuous integration
 
-`.github/workflows/ci.yml` runs on every pull request and push to `main`: lint, type-check, build and tests on Ubuntu/macOS/Windows × Node 18/20/22, the PostgreSQL + MySQL e2e suites on service containers, and the pack smoke test on Node 18/20/22.
+`.github/workflows/ci.yml` runs on every pull request and push to `main`: lint, type-check, build and tests on Ubuntu/macOS/Windows × Node 18/20/22/24, the PostgreSQL + MySQL e2e suites on service containers, and the pack smoke test on Node 18/20/22/24.
 
 ## Supported databases & drivers
 
@@ -135,7 +163,7 @@ TypeScript · Node.js · invoked via `npx` · property-based testing with `fast-
 
 This package is configured to be published to npm. The build is produced from TypeScript into `dist/`, and only `dist/` (plus `package.json`, `README.md`, and `LICENSE`) is included in the published tarball. A `prepare` script builds automatically on install/publish, and `prepublishOnly` runs the type-check and test suite as a safety gate.
 
-Releases are published by GitHub Actions (`.github/workflows/release.yml`) when a version tag is pushed. The workflow re-runs the whole CI first, checks that the tag matches `package.json`, and publishes with npm provenance. It needs an `NPM_TOKEN` repository secret (an npm automation token).
+Releases are published by GitHub Actions (`.github/workflows/release.yml`) when a version tag is pushed. The workflow re-runs the whole CI first, checks that the tag matches `package.json`, and publishes with npm provenance. Authentication uses [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/), so no token or repository secret is needed. It has to be configured once in the package settings on npmjs.com (GitHub Actions, workflow `release.yml`, with `npm publish` allowed), and a new configuration expires unless a publish succeeds within 2 days.
 
 | Step                    | Command                                   | Notes                                                            |
 | ----------------------- | ----------------------------------------- | ---------------------------------------------------------------- |
@@ -149,7 +177,7 @@ Publishing by hand (`npm login` then `npm publish`) also works; `prepublishOnly`
 After publishing, anyone can run it without cloning:
 
 ```bash
-npx prisma-true-rollback <migration-name> --dry-run
+npx prisma-true-rollback-cli <migration-name> --dry-run
 ```
 
 ## Author & motivation

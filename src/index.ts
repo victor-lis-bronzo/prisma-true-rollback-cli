@@ -40,6 +40,7 @@ import { argParser } from './cli/arg-parser.js';
 import { ConfigResolver } from './config/config-resolver.js';
 import type { DbDriver } from './drivers/driver.js';
 import { EnvironmentGuard } from './env/environment-guard.js';
+import { unsupportedPrismaMessage } from './env/prisma-version.js';
 import { ConsoleLogger } from './logger/logger.js';
 import { redact } from './logger/redactor.js';
 import { ConfigError, UnsupportedEngineError } from './models/errors.js';
@@ -201,6 +202,14 @@ export async function main(
     }
 
     const args: ParsedArgs = parsed.args;
+
+    // Checked before configuration: Prisma 7+ projects also configure the
+    // datasource differently, which would otherwise yield a misleading error.
+    const prismaProblem = unsupportedPrismaMessage(process.cwd());
+    if (prismaProblem !== undefined) {
+      printError(prismaProblem);
+      return EXIT_FAILURE;
+    }
 
     // ── 2. Resolve configuration from schema.prisma + DATABASE_URL (R7.1). ─
     let cfg: ResolvedConfig;
