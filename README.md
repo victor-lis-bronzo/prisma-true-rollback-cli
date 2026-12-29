@@ -9,7 +9,7 @@ Prisma follows a strict "roll-forward" philosophy and offers no practical native
 ## Requirements
 
 - **Prisma 6 or earlier.** Prisma 7 removed `prisma migrate diff --from-url`, which this tool relies on; on a newer Prisma the CLI stops with a message and changes nothing.
-- Node.js 18 or later. For SQLite, use Node.js 24 or earlier (see [Using it with SQLite](#using-it-with-sqlite)).
+- Node.js 18 or later. For SQLite, Node.js 22 is recommended: on 24 the client is compiled during install, which needs a C/C++ build toolchain (see [Using it with SQLite](#using-it-with-sqlite)).
 
 ## How it works
 
@@ -29,6 +29,8 @@ The tool is invoked via `npx` from the root of your Prisma project (where your `
 ```bash
 npx prisma-true-rollback-cli <migration-name> [flags]
 ```
+
+`<migration-name>` is the timestamped folder name of the migration under `prisma/migrations/` — and it must be the **most recently applied** migration.
 
 SQLite users should install it in the project instead, as described below.
 
@@ -52,8 +54,6 @@ Then run the installed command:
 ```bash
 npx prisma-true-rollback <migration-name> [flags]
 ```
-
-`<migration-name>` is the timestamped folder name of the migration under `prisma/migrations/` — and it must be the **most recently applied** migration.
 
 ### CLI commands & flags
 
