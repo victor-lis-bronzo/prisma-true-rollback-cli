@@ -19,10 +19,10 @@ If any step fails after the point of no return, **compensating recovery** restor
 
 ## Installation & usage
 
-The tool is invoked via `npx` from the root of your Prisma project (where your `prisma/schema.prisma` and `DATABASE_URL` live):
+The tool is invoked via `npx` from the root of your Prisma project (where your `prisma/schema.prisma` and `DATABASE_URL` live). The package is `prisma-true-rollback-cli`; the command it installs is `prisma-true-rollback`:
 
 ```bash
-npx prisma-true-rollback <migration-name> [flags]
+npx prisma-true-rollback-cli <migration-name> [flags]
 ```
 
 `<migration-name>` is the timestamped folder name of the migration under `prisma/migrations/` — and it must be the **most recently applied** migration.
@@ -42,11 +42,11 @@ npx prisma-true-rollback <migration-name> [flags]
 
 | Goal                                                   | Command                                                          |
 | ------------------------------------------------------ | --------------------------------------------------------------- |
-| Preview the reverse SQL without changing anything      | `npx prisma-true-rollback 20240101120000_add_users --dry-run`   |
-| Roll back the latest migration (with confirmation)     | `npx prisma-true-rollback 20240101120000_add_users`             |
-| Roll back without the interactive prompt               | `npx prisma-true-rollback 20240101120000_add_users --yes`       |
-| Roll back in an ambiguous environment, with verbose logs| `npx prisma-true-rollback 20240101120000_add_users --override --verbose` |
-| Check the installed version                            | `npx prisma-true-rollback --version`                            |
+| Preview the reverse SQL without changing anything      | `npx prisma-true-rollback-cli 20240101120000_add_users --dry-run`   |
+| Roll back the latest migration (with confirmation)     | `npx prisma-true-rollback-cli 20240101120000_add_users`             |
+| Roll back without the interactive prompt               | `npx prisma-true-rollback-cli 20240101120000_add_users --yes`       |
+| Roll back in an ambiguous environment, with verbose logs| `npx prisma-true-rollback-cli 20240101120000_add_users --override --verbose` |
+| Check the installed version                            | `npx prisma-true-rollback-cli --version`                            |
 
 ### Safeguards & exit codes
 
@@ -93,7 +93,7 @@ Packs the tarball exactly as `npm publish` would, checks its contents, installs 
 
 ### Continuous integration
 
-`.github/workflows/ci.yml` runs on every pull request and push to `main`: lint, type-check, build and tests on Ubuntu/macOS/Windows × Node 18/20/22, the PostgreSQL + MySQL e2e suites on service containers, and the pack smoke test on Node 18/20/22.
+`.github/workflows/ci.yml` runs on every pull request and push to `main`: lint, type-check, build and tests on Ubuntu/macOS/Windows × Node 18/20/22/24, the PostgreSQL + MySQL e2e suites on service containers, and the pack smoke test on Node 18/20/22/24.
 
 ## Supported databases & drivers
 
@@ -135,7 +135,7 @@ TypeScript · Node.js · invoked via `npx` · property-based testing with `fast-
 
 This package is configured to be published to npm. The build is produced from TypeScript into `dist/`, and only `dist/` (plus `package.json`, `README.md`, and `LICENSE`) is included in the published tarball. A `prepare` script builds automatically on install/publish, and `prepublishOnly` runs the type-check and test suite as a safety gate.
 
-Releases are published by GitHub Actions (`.github/workflows/release.yml`) when a version tag is pushed. The workflow re-runs the whole CI first, checks that the tag matches `package.json`, and publishes with npm provenance. It needs an `NPM_TOKEN` repository secret (an npm automation token).
+Releases are published by GitHub Actions (`.github/workflows/release.yml`) when a version tag is pushed. The workflow re-runs the whole CI first, checks that the tag matches `package.json`, and publishes with npm provenance. Authentication uses [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/), so no token or repository secret is needed. It has to be configured once in the package settings on npmjs.com (GitHub Actions, workflow `release.yml`, with `npm publish` allowed), and a new configuration expires unless a publish succeeds within 2 days.
 
 | Step                    | Command                                   | Notes                                                            |
 | ----------------------- | ----------------------------------------- | ---------------------------------------------------------------- |
@@ -149,7 +149,7 @@ Publishing by hand (`npm login` then `npm publish`) also works; `prepublishOnly`
 After publishing, anyone can run it without cloning:
 
 ```bash
-npx prisma-true-rollback <migration-name> --dry-run
+npx prisma-true-rollback-cli <migration-name> --dry-run
 ```
 
 ## Author & motivation
